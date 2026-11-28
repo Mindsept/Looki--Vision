@@ -295,6 +295,16 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "410": {
+            "description": "Journal removed by a session purge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -693,6 +703,7 @@
           "Events"
         ],
         "summary": "Get Events",
+        "description": "Read durable events in ascending ID order, from an exclusive cursor.\n\nWith the operator Bearer, the list also includes question.accepted,\nquestion.generation, question.playback and historical question.snapshot.\nSee contracts/vision-bi.md and contracts/vision-bi-events.schema.json.",
         "operationId": "get_events_api_v1_sessions__session_id__events_get",
         "security": [
           {
@@ -838,6 +849,155 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "410": {
+            "description": "Journal removed by a session purge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/events/watermark": {
+      "get": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Journal Watermark",
+        "description": "Read the source identity, current cursor and final cursor for the BI server.",
+        "operationId": "journal_watermark_api_v1_sessions__session_id__events_watermark_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalWatermark"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "410": {
+            "description": "Journal removed by a session purge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -3564,6 +3724,54 @@
           "requested_at"
         ],
         "title": "GenerationRead"
+      },
+      "JournalWatermark": {
+        "properties": {
+          "source_instance_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Instance Id",
+            "description": "Persistent identity of this database's journal."
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Session Id"
+          },
+          "latest_event_id": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Latest Event Id",
+            "description": "Highest committed event ID for this session."
+          },
+          "final_event_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Event Id",
+            "description": "Set only after session closure and all pending vision and audio work."
+          },
+          "audio_transition_history_complete": {
+            "type": "boolean",
+            "title": "Audio Transition History Complete",
+            "description": "All durable Lio transitions up to this cursor were journaled from session creation. False for sessions predating this export."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_instance_id",
+          "session_id",
+          "latest_event_id",
+          "final_event_id",
+          "audio_transition_history_complete"
+        ],
+        "title": "JournalWatermark"
       },
       "MobileQuestion": {
         "properties": {

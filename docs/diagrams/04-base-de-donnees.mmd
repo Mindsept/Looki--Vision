@@ -3,6 +3,8 @@ erDiagram
     sessions ||--o{ realtime_calls : ouvre
     sessions ||--o{ audio_questions : demande
     realtime_calls ||--o{ audio_questions : porte
+    audio_questions ||--o{ audio_question_transitions : exporte
+    events ||--o| audio_question_transitions : identifie
     sessions ||--o{ frames : recoit
     sessions ||--o{ events : journalise
     frames ||--o{ detections : contient
@@ -13,6 +15,7 @@ erDiagram
         varchar center_id
         varchar user_id "nullable"
         varchar status "active ou closed"
+        boolean audio_history_from_start
         json context
         timestamptz created_at
         timestamptz closed_at "nullable"
@@ -99,4 +102,17 @@ erDiagram
         text transcript "nullable"
         json error
         timestamptz deadline_at
+    }
+    audio_question_transitions {
+        integer event_id PK,FK
+        uuid question_id FK
+        varchar transition
+    }
+    journal_source {
+        integer id PK
+        uuid instance_id
+    }
+    purged_journals {
+        uuid session_id PK
+        timestamptz purged_at
     }

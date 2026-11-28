@@ -8,6 +8,7 @@
 | Provisionnement et accès | [session-access.md](session-access.md) |
 | Mobile HTTP et audio WebRTC | [mobile-backend.md](mobile-backend.md) |
 | Alertes WSS et clips | [alerts.md](alerts.md) |
+| Vision vers le backend BI de suivi patient | [Journal HTTP, événements Lio et curseur final](vision-bi.md) |
 
 Ces contrats permettent au Pi, à l’iPhone et au backend centres de développer indépendamment. La base HTTP locale est `http://localhost:8000`, avec préfixe `/api/v1`. En déploiement distant, utiliser HTTPS/WSS derrière un reverse proxy TLS.
 
@@ -16,6 +17,7 @@ Ces contrats permettent au Pi, à l’iPhone et au backend centres de développe
 | [openapi.json](openapi.json) | Contrat HTTP généré depuis FastAPI |
 | [websocket.schema.json](websocket.schema.json) | JSON Schema 2020-12 des messages entrants et sortants |
 | [center-context.schema.json](center-context.schema.json) | Structure JSON du contexte centres |
+| [vision-bi-events.schema.json](vision-bi-events.schema.json) | JSON Schema 2020-12 des événements HTTP `question.*` destinés au BI |
 | [examples/](examples/) | Exemples complets des principaux messages |
 
 La documentation détaillée du protocole et de la reprise est dans [docs/03-contrats-et-flux.md](../docs/03-contrats-et-flux.md).
@@ -28,6 +30,7 @@ flowchart LR
     HTTP --> Main[Backend principal]
     WS --> Main
     Main -->|GET contexte JSON| Centers[Backend centres]
+    BI[Backend BI] -->|GET journal HTTP par session| HTTP
 ```
 
 ## Authentification
@@ -47,6 +50,7 @@ Toutes les routes métier HTTP demandent `Authorization: Bearer <LOOKI_API_KEY>`
 | Lire le résultat | `GET /api/v1/sessions/{session_id}/frames/{frame_id}` | `200`, état et détections éventuelles |
 | Lire la profondeur ponctuelle | `GET /api/v1/sessions/{session_id}/frames/{frame_id}/depth` | `200`, `status`, `payload` et `error_code` ; `not_sampled` si aucune tâche |
 | Lire le journal | `GET /api/v1/sessions/{session_id}/events?after=0&limit=100` | `200`, tableau d’événements |
+| Lire le curseur du journal BI | `GET /api/v1/sessions/{session_id}/events/watermark` | `200`, identité de source, dernier ID publié et éventuel ID final. Accès opérateur |
 
 Le corps de création est `{"center_id":"demo-centre","user_id":"demo-user"}` ; `center_id` possède cette valeur par défaut et `user_id` est optionnel. Fournir `{}` est donc suffisant pour créer une session de démonstration.
 

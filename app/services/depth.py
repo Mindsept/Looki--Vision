@@ -160,7 +160,7 @@ class DepthWorker:
             await events.add(
                 frame.session_id, "frame.depth_analyzed", row.result, frame_id=frame.id
             )
-            near = [d for d in detections if d["proximity"] == "near"]
+            near = self.proximity.nearby_by_distance(detections)
             if near:
                 await events.add(
                     frame.session_id,
@@ -170,7 +170,7 @@ class DepthWorker:
                         "text": self.proximity.warning_text(near, simulated=False),
                         "severity": "warning",
                         "threshold_m": self.runtime.settings.near_threshold_m,
-                        "nearest_distance_m": min(d["distance_m"] for d in near),
+                        "nearest_distance_m": near[0]["distance_m"],
                         "detections": near,
                         **self.proximity.audio_fields(frame.captured_at, near),
                     },

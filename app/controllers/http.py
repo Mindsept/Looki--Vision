@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 
 from app.core.auth import require_auth
 from app.core.errors import DomainError
-from app.schemas.api import FrameRead, ServerEvent, SessionCreate, SessionRead
+from app.schemas.api import FrameRead, JournalWatermark, ServerEvent, SessionCreate, SessionRead
 from app.schemas.mobile import ErrorEnvelope
 
 router = APIRouter(
@@ -24,9 +24,22 @@ async def create_session(data: SessionCreate, request: Request):
     return await request.app.state.runtime.sessions.create(data)
 
 
-@router.get("/sessions/{session_id}", response_model=SessionRead, tags=["Sessions"])
-async def get_session(session_id: UUID, request: Request):
-    return await request.app.state.runtime.sessions.get(session_id)
+purged_history = {
+    410: {"model": ErrorEnvelope, "description": "Journal removed by a session purge"}
+}
+
+
+@router.get(
+    "/sessions/{session_id}",
+    response_model=SessionRead,
+    responses=purged_history,
+    tags=["Sessions"],
+)
+async def get_session(session_id: UUID, request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return await request.app.state.runtime.sessions.get(
+        session_id, report_purge=request.state.role == "operator"
+    )
 
 
 @router.post("/sessions/{session_id}/close", response_model=SessionRead, tags=["Sessions"])
@@ -85,14 +98,43 @@ async def get_frame(session_id: UUID, frame_id: UUID, request: Request):
     return await request.app.state.runtime.frames.get(session_id, frame_id)
 
 
-@router.get("/sessions/{session_id}/events", response_model=list[ServerEvent], tags=["Events"])
+@router.get(
+    "/sessions/{session_id}/events",
+    response_model=list[ServerEvent],
+    responses=purged_history,
+    tags=["Events"],
+)
 async def get_events(
     session_id: UUID,
     request: Request,
+    response: Response,
     after: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=500),
 ):
-    return await request.app.state.runtime.sessions.events(session_id, after, limit)
+    """Read durable events in ascending ID order, from an exclusive cursor.
+
+    With the operator Bearer, the list also includes question.accepted,
+    question.generation, question.playback and historical question.snapshot.
+    See contracts/vision-bi.md and contracts/vision-bi-events.schema.json.
+    """
+    response.headers["Cache-Control"] = "no-store"
+    return await request.app.state.runtime.sessions.events(
+        session_id, after, limit, include_audio=request.state.role == "operator"
+    )
+
+
+@router.get(
+    "/sessions/{session_id}/events/watermark",
+    response_model=JournalWatermark,
+    responses=purged_history,
+    tags=["Events"],
+)
+async def journal_watermark(session_id: UUID, request: Request, response: Response):
+    """Read the source identity, current cursor and final cursor for the BI server."""
+    if request.state.role != "operator":
+        raise DomainError(403, "session_forbidden", "Lecture du journal BI réservée au serveur.")
+    response.headers["Cache-Control"] = "no-store"
+    return await request.app.state.runtime.sessions.journal_watermark(session_id)
 
 
 @router.post("/sessions/{session_id}/ws-ticket", tags=["Live"])

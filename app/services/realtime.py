@@ -15,6 +15,7 @@ from app.core.time import as_utc, utcnow
 from app.models import AudioQuestion, RealtimeCall
 from app.providers.lio_prompt import PROMPT_VERSION
 from app.providers.realtime import OpenAIRealtimeProvider
+from app.repositories.question_journal import record_admission, record_playback, set_generation
 from app.repositories.realtime import RealtimeRepository
 from app.repositories.sessions import SessionRepository
 from app.schemas.mobile import AssistantRead, CallRead, QuestionRead
@@ -285,6 +286,7 @@ class RealtimeService:
                     + timedelta(seconds=self.settings.realtime_generation_timeout_seconds),
                 )
             )
+            await record_admission(db, row)
             result = question_read(row)
         if context:
             self.spawn(("generate", row.id), self._generate(row.id))
@@ -313,13 +315,11 @@ class RealtimeService:
                         > self.settings.scene_max_age_seconds
                         for f in row.context["frames"]
                     ):
-                        row.status, row.media_status = "unavailable", "closed"
-                        row.error, row.updated_at = (
-                            error("scene_unavailable", row.request_id),
-                            utcnow(),
-                        )
+                        await set_generation(db, row, "unavailable", utcnow())
+                        row.media_status = "closed"
+                        row.error = error("scene_unavailable", row.request_id)
                         return
-                    row.status, row.updated_at = "generating", utcnow()
+                    await set_generation(db, row, "generating", utcnow())
                     row.generation = {**row.generation, "submitted_at": row.updated_at.isoformat()}
                 # Persist generating before sending. No automatic replay after an uncertain send.
                 await self.provider.generate(self.sockets[call_id], row, images)
@@ -367,11 +367,12 @@ class RealtimeService:
             if data.state == "finished" and row.status != "completed":
                 raise DomainError(409, "playback_conflict", "La génération n’est pas terminée.")
             row.playback, row.updated_at = snapshot, utcnow()
+            await record_playback(db, row)
             if data.state == "finished":
                 row.media_status = "closed"
             elif data.state == "interrupted":
                 if row.status not in TERMINAL:
-                    row.status = "cancelled"
+                    await set_generation(db, row, "cancelled", row.updated_at)
                 row.media_status = "stopping"
                 close = True
             else:
@@ -390,7 +391,7 @@ class RealtimeService:
             if row.media_status == "closed":
                 return question_read(row), True
             if row.status not in TERMINAL:
-                row.status = "cancelled"
+                await set_generation(db, row, "cancelled", utcnow())
             row.media_status, row.updated_at = "stopping", utcnow()
             result = question_read(row)
         await self.close_call(session_id, data.call_id)
@@ -408,7 +409,7 @@ class RealtimeService:
             question = await repo.active_question(session_id)
             if question and question.call_id == call_id:
                 if question.status not in TERMINAL:
-                    question.status = "cancelled"
+                    await set_generation(db, question, "cancelled", utcnow())
                 question.media_status, question.updated_at = "stopping", utcnow()
         self.spawn(("close", call_id), self._finish_close(call_id))
         return False
@@ -525,9 +526,12 @@ class RealtimeService:
                         "usage": token_usage(response.get("usage")),
                     }
                     row.transcript = response_transcript(response) or row.transcript
-                    row.status = {"completed": "completed", "cancelled": "cancelled"}.get(
-                        provider_status, "failed"
+                    status = (
+                        provider_status
+                        if provider_status in {"completed", "cancelled"}
+                        else "failed"
                     )
+                    await set_generation(db, row, status, utcnow())
                     row.deadline_at = utcnow() + timedelta(
                         seconds=self.settings.realtime_playback_timeout_seconds
                     )
@@ -548,7 +552,7 @@ class RealtimeService:
             row = await RealtimeRepository(db).active_question(call.session_id)
             if row and row.call_id == call_id:
                 if row.status not in TERMINAL:
-                    row.status = "failed"
+                    await set_generation(db, row, "failed", utcnow())
                 row.error, row.media_status, row.updated_at = (
                     error(code, row.request_id),
                     "stopping",

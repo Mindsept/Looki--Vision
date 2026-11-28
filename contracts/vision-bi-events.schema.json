@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Événements HTTP des demandes Lio pour le BI, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "session_id", "type", "timestamp", "payload"],
+  "properties": {
+    "id": {"type": "integer", "minimum": 1},
+    "session_id": {"type": "string", "format": "uuid"},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "type": {"enum": ["question.accepted", "question.generation", "question.playback", "question.snapshot"]},
+    "payload": {"$ref": "#/$defs/common"}
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "type": {"const": "question.accepted"},
+        "payload": {"$ref": "#/$defs/common", "unevaluatedProperties": false}
+      }
+    },
+    {
+      "properties": {
+        "type": {"const": "question.generation"},
+        "payload": {
+          "$ref": "#/$defs/common", "required": ["status"], "unevaluatedProperties": false,
+          "properties": {"status": {"enum": ["generating", "completed", "failed", "cancelled", "unavailable"]}}
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {"const": "question.playback"},
+        "payload": {"allOf": [{"$ref": "#/$defs/common"}, {"$ref": "#/$defs/playback"}], "unevaluatedProperties": false}
+      }
+    },
+    {
+      "properties": {
+        "type": {"const": "question.snapshot"},
+        "payload": {
+          "$ref": "#/$defs/common", "required": ["status", "playback"], "unevaluatedProperties": false,
+          "properties": {
+            "status": {"enum": ["accepted", "generating", "completed", "failed", "cancelled", "unavailable"]},
+            "playback": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/playback", "unevaluatedProperties": false}]}
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "common": {
+      "type": "object",
+      "required": ["schema_version", "request_id", "requested_at", "simulated"],
+      "properties": {
+        "schema_version": {"const": 1},
+        "request_id": {"type": "string", "format": "uuid"},
+        "requested_at": {"type": "string", "format": "date-time"},
+        "simulated": {"type": ["boolean", "null"]}
+      }
+    },
+    "playback": {
+      "type": "object",
+      "required": ["sequence", "state", "position_ms", "measurement"],
+      "properties": {
+        "sequence": {"type": "integer", "minimum": 1},
+        "state": {"enum": ["playing", "finished", "interrupted"]},
+        "position_ms": {"type": ["integer", "null"], "minimum": 0},
+        "measurement": {"enum": ["measured", "estimated", "unavailable"]}
+      },
+      "if": {"properties": {"measurement": {"const": "unavailable"}}},
+      "then": {"properties": {"position_ms": {"type": "null"}}},
+      "else": {"properties": {"position_ms": {"type": "integer"}}}
+    }
+  }
+}

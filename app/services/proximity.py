@@ -69,6 +69,14 @@ class ProximityService:
         return "medium"
 
     @staticmethod
+    def nearby_by_distance(detections: list[dict]) -> list[dict]:
+        """The BI projector reads the distance source of the first detection in a metric alert."""
+        return sorted(
+            (item for item in detections if item["proximity"] == "near"),
+            key=lambda item: item["distance_m"],
+        )
+
+    @staticmethod
     def warning_text(close: list[dict], *, simulated: bool) -> str:
         """One warning per frame; its payload retains every nearby detection."""
         nearest = min(close, key=lambda item: item["distance_m"])

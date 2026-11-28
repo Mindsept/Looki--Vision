@@ -9,6 +9,8 @@ erDiagram
     sessions ||--o{ realtime_calls : ouvre
     sessions ||--o{ audio_questions : demande
     realtime_calls ||--o{ audio_questions : porte
+    audio_questions ||--o{ audio_question_transitions : exporte
+    events ||--o| audio_question_transitions : identifie
     sessions ||--o{ frames : recoit
     sessions ||--o{ events : journalise
     frames ||--o{ detections : contient
@@ -19,6 +21,7 @@ erDiagram
         varchar center_id
         varchar user_id "nullable"
         varchar status "active ou closed"
+        boolean audio_history_from_start
         json context
         timestamptz created_at
         timestamptz closed_at "nullable"
@@ -106,9 +109,22 @@ erDiagram
         json error
         timestamptz deadline_at
     }
+    audio_question_transitions {
+        integer event_id PK,FK
+        uuid question_id FK
+        varchar transition
+    }
+    journal_source {
+        integer id PK
+        uuid instance_id
+    }
+    purged_journals {
+        uuid session_id PK
+        timestamptz purged_at
+    }
 ```
 
-Les entités sont définies dans `app/models/entities.py`. Les migrations Alembic constituent le moyen de créer et d’évoluer le schéma PostgreSQL. L’option de création directe des tables sert aux tests et n’est pas le mécanisme de migration de Compose.
+Les entités sont définies dans `app/models/`. Compose applique les migrations Alembic au démarrage. Les tests peuvent créer les tables directement.
 
 ## Les deux identifiants d’une image
 
@@ -139,6 +155,7 @@ La même valeur de `frame_id` peut être utilisée dans deux sessions différent
 | `context` | Copie JSON du contexte obtenue à la création de la session |
 | `created_at` | Horodatage serveur de création |
 | `closed_at` | Horodatage de clôture, `null` tant que la session est active |
+| `audio_history_from_start` | Vrai pour les sessions créées depuis la migration du journal BI. Les sessions antérieures peuvent contenir des transitions audio inconnues. |
 
 Le backend centres demeure la source métier. Le snapshot de contexte rend la session cohérente même si le graphe externe évolue ensuite. Il n’est pas rafraîchi automatiquement pendant la session.
 
@@ -188,7 +205,7 @@ Une image sans observation conserve un résultat d’analyse et zéro ligne de d
 | `type` | Nature de l’événement, par exemple `frame.analyzed`, `alert.proximity`, `answer` |
 | `timestamp` | Date serveur de création de l’événement |
 | `payload` | Corps JSON dont le format dépend du type |
-| `request_id` | Identifiant optionnel d’une question pour éviter de créer deux réponses à sa répétition |
+| `request_id` | Clé SQL des réponses historiques `answer`. Les événements Lio récents utilisent `payload.request_id` pour relier plusieurs transitions à une demande. |
 
 Le curseur est global à la table, pas un compteur continu par session. Pour une session, les identifiants peuvent donc présenter des trous. Le client mémorise le dernier identifiant durable traité ; il ne calcule pas un prochain identifiant attendu.
 
@@ -306,3 +323,7 @@ Les nouveaux uploads sont exclusivement JPEG. La colonne `content_type` et la mi
 ### Mesures Lio v1.3
 
 La migration `e64b92a01c38` ajoute `audio_questions.generation`, JSON nullable. Chaque nouvelle question y fige modèle, voix, version du prompt, effort, budget et instant d’admission ; les événements fournisseur ajoutent les dates observées et les compteurs autorisés. Les anciennes demandes conservent `null`. Aucune copie d’audio ou d’image n’est ajoutée. Voir [sémantique des mesures](16-lio-openai.md#mesures--trois-instants-différents).
+
+### Journal de suivi patient
+
+La migration `f140b1e3a029` relie chaque transition exportée à sa demande et à son ID dans `events`. La contrainte `uq_audio_transition(question_id, transition)` protège l’admission, chaque état de génération et chaque numéro de séquence de lecture. Le projecteur BI conserve ainsi un seul curseur par session pour la perception et pour Lio. L’UUID persistant de `journal_source` identifie la base qui a attribué ces IDs. Une purge administrative conserve dans `purged_journals` l’UUID et la date de suppression de la session pour signaler un historique indisponible. [Contrat et reprise](../contracts/vision-bi.md)

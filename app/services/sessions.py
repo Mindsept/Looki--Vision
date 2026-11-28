@@ -3,6 +3,7 @@ from uuid import UUID
 from app.core.errors import DomainError
 from app.core.time import utcnow
 from app.repositories.events import EventRepository
+from app.repositories.journal import JournalRepository
 from app.repositories.sessions import SessionRepository
 from app.schemas.api import SessionCreate
 from app.services.serialization import session_read
@@ -31,8 +32,10 @@ class SessionService:
             result = session_read(row)
         return result
 
-    async def get(self, session_id: UUID):
+    async def get(self, session_id: UUID, *, report_purge: bool = False):
         async with self.runtime.db.sessions() as db:
+            if report_purge:
+                return session_read(await JournalRepository(db).require_session(session_id))
             return session_read(await require_session(SessionRepository(db), session_id))
 
     async def close(self, session_id: UUID):
@@ -48,14 +51,26 @@ class SessionService:
         await self.runtime.realtime.close_session(session_id)
         return result
 
-    async def events(self, session_id: UUID, after: int, limit: int):
+    async def events(
+        self, session_id: UUID, after: int, limit: int, *, include_audio: bool = False
+    ):
         from app.services.serialization import event_read
 
         async with self.runtime.db.sessions() as db:
-            await require_session(SessionRepository(db), session_id)
-            return [
-                event_read(row) for row in await EventRepository(db).after(session_id, after, limit)
-            ]
+            if include_audio:
+                await JournalRepository(db).require_session(session_id)
+            else:
+                await require_session(SessionRepository(db), session_id)
+            rows = await EventRepository(db).after(
+                session_id, after, limit, include_audio=include_audio
+            )
+            return [event_read(row) for row in rows]
+
+    async def journal_watermark(self, session_id: UUID):
+        # In the single-process POC all event producers also hold this lock through commit.
+        async with self.runtime.write_lock, self.runtime.db.sessions() as db:
+            repo = JournalRepository(db)
+            return await repo.watermark(await repo.require_session(session_id))
 
     async def live_snapshot(self, session_id: UUID):
         """Bounded viewer bootstrap; resume WSS after cursor without losing a commit."""

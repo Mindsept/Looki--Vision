@@ -15,6 +15,7 @@ flowchart LR
     API <-->|"WSS sideband"| RT["OpenAI Realtime"]
     RT -->|"Audio WebRTC direct"| App
     API --> Centres["Contexte centres — mock ou REST"]
+    BI["Backend BI — suivi patient"] -->|"GET session, événements et curseur final"| API
 ```
 
 ## Démarrer avec Docker
@@ -142,6 +143,7 @@ Le [sommaire détaillé](docs/README.md) décrit les choix et leurs limites. Les
 | Classes | [Services et repositories](docs/diagrams/03-classes-services.mmd), [vision](docs/diagrams/05-classes-vision.mmd) | [Architecture](docs/01-architecture.md), [vision](docs/04-vision-et-proximite.md) |
 | Tables PostgreSQL | [Relations et colonnes](docs/diagrams/04-base-de-donnees.mmd) | [Dictionnaire, contraintes et transactions](docs/02-base-de-donnees.md) |
 | Images et alertes | [Séquence d’ingestion](docs/diagrams/06-ingestion-et-alerte.mmd), [états](docs/diagrams/09-cycle-image.mmd) | [Contrats et flux](docs/03-contrats-et-flux.md) |
+| Suivi patient côté BI | [Collecte et reprise par session](contracts/vision-bi.md) | [Format JSON des événements Lio](contracts/vision-bi-events.schema.json) |
 | Questions et reconnexion | [Questions](docs/diagrams/07-questions-websocket.mmd), [rejeu](docs/diagrams/08-reconnexion-websocket.mmd) | [API et événements](contracts/README.md) |
 | Objets et distances | [Fusion vision](docs/diagrams/10-vision-urbaine.mmd), [proximité](docs/diagrams/11-proximite.mmd) | [Vision et proximité](docs/04-vision-et-proximite.md) |
 | Conteneurs et volumes | [Déploiement Compose](docs/diagrams/12-deploiement-compose.mmd) | [Installation et exploitation](docs/05-installation-et-exploitation.md) |

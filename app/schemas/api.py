@@ -66,6 +66,18 @@ class ServerEvent(BaseModel):
     payload: dict
 
 
+class JournalWatermark(BaseModel):
+    source_instance_id: UUID = Field(description="Persistent identity of this database's journal.")
+    session_id: UUID
+    latest_event_id: int = Field(ge=0, description="Highest committed event ID for this session.")
+    final_event_id: int | None = Field(
+        ge=0, description="Set only after session closure and all pending vision and audio work."
+    )
+    audio_transition_history_complete: bool = Field(
+        description="All durable Lio transitions up to this cursor were journaled from session creation. False for sessions predating this export."
+    )
+
+
 class Question(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["question"]

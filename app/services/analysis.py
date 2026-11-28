@@ -185,9 +185,8 @@ class AnalysisWorker:
                     },
                     frame_id=row.id,
                 )
-                close = [d for d in serialized if d["proximity"] == "near"]
+                close = self.proximity.nearby_by_distance(serialized)
                 if close:
-                    nearest = min(d["distance_m"] for d in close)
                     await events.add(
                         row.session_id,
                         "alert.proximity",
@@ -196,7 +195,7 @@ class AnalysisWorker:
                             "text": self.proximity.warning_text(close, simulated=result.simulated),
                             "severity": "warning",
                             "threshold_m": self.runtime.settings.near_threshold_m,
-                            "nearest_distance_m": nearest,
+                            "nearest_distance_m": close[0]["distance_m"],
                             "detections": close,
                             **self.proximity.audio_fields(row.captured_at, close),
                         },

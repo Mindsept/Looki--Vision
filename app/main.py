@@ -7,7 +7,7 @@ from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import select, text
 from starlette.exceptions import HTTPException
 
 from app.controllers.http import router as http_router
@@ -19,6 +19,7 @@ from app.core.errors import DomainError
 from app.core.logging import configure_logging
 from app.core.middleware import BodyLimitMiddleware
 from app.core.runtime import Runtime
+from app.models import JournalSource
 from app.vision import create_provider
 
 
@@ -34,6 +35,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if settings.create_schema:
                 async with runtime.db.engine.begin() as connection:
                     await connection.run_sync(Base.metadata.create_all)
+                    # Mirror the singleton seeded by Alembic in production.
+                    if await connection.scalar(select(JournalSource.id)) is None:
+                        await connection.execute(JournalSource.__table__.insert().values(id=1))
             runtime.vision = await asyncio.to_thread(
                 create_provider,
                 settings.vision_provider,
