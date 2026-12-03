@@ -223,6 +223,9 @@ class AnalysisWorker:
                     )
             if scheduled:
                 self.runtime.depth_worker.admitted()
+            self.runtime.realtime.memory.observe(
+                frame.session_id, frame.frame_id, frame.captured_at, result.simulated
+            )
             logger.info(
                 "Frame %s completed with %s detections in %.1fms",
                 frame.frame_id,

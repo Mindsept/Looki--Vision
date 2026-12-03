@@ -51,7 +51,7 @@ Le point Realtime « 5 images / JPEG 65 » inclut un échec de transport dans so
 
 Sur le profil actuel **3 images, JPEG 85**, le premier texte arrive au p95 en **1,663 s avec Realtime** contre **2,980 s avec Luna**. La fin de réponse est observée en **2,237 s contre 3,750 s**. Realtime présente un p95 de premier texte inférieur dans les neuf combinaisons testées. Cela soutient son maintien pour le parcours interactif existant ; ce comparatif texte ne démontre pas sa latence audio complète.
 
-À **3 images**, JPEG 65 réduit les entrées de **194,4 à 124,7 kio en moyenne, soit 35,8 %**, et donne ici des p95 de premier texte de **1,358 s / 2,481 s**. C’est un candidat pour réduire le trafic. La qualité des descriptions et la lecture des petits textes n’ont pas été notées : **les réglages de production restent donc 3 images / JPEG 85**, sans bascule automatique de modèle ou de qualité.
+À **3 images**, JPEG 65 réduit les entrées de **194,4 à 124,7 kio en moyenne, soit 35,8 %**, et donne ici des p95 de premier texte de **1,358 s / 2,481 s**. C’est un candidat pour réduire le trafic. La qualité des descriptions et la lecture des petits textes n’ont pas été notées : **le profil de production retenu le 19 novembre était de 3 images / JPEG 85**, sans bascule automatique de modèle ou de qualité.
 
 Le nombre d’images augmente systématiquement les octets à transmettre, mais les p95 observés ne sont pas strictement croissants : par exemple, Realtime en JPEG 85 donne 1,663 s à trois images et 1,630 s à cinq. Cette petite différence ne prouve pas que cinq images sont plus rapides. Avec 100 tentatives, seules cinq valeurs dépassent le rang retenu pour le p95 ; aucune différence faible ne constitue à elle seule un gain établi. Le bénéfice sémantique de trois ou cinq images reste à évaluer.
 
@@ -144,7 +144,7 @@ sequenceDiagram
 | Expiration | 30 s par demande ; aucune relance automatique ou substitution d’un échec |
 | Garde-fous d’exécution | Arrêt après 3 échecs consécutifs ou enveloppe de coût estimée atteinte |
 
-Les paramètres de production restent **3 images maximum, JPEG 85, côté long 768 px, réponse audio Realtime**. Les profils 1 et 5 images appartiennent à ce banc ; le contrat mobile n’est pas élargi par ces essais. Modifier `--max-side` constitue une nouvelle campagne, dans un autre dossier de sortie.
+Le profil en production lors de la campagne était de **3 images maximum, JPEG 85, côté long 768 px, réponse audio Realtime**. Les profils 1 et 5 images appartiennent à ce banc ; le contrat mobile n’est pas élargi par ces essais. Modifier `--max-side` constitue une nouvelle campagne, dans un autre dossier de sortie.
 
 ### Corpus
 

@@ -20,6 +20,7 @@ from app.repositories.realtime import RealtimeRepository
 from app.repositories.sessions import SessionRepository
 from app.schemas.mobile import AssistantRead, CallRead, QuestionRead
 from app.services.generation_metrics import generation_snapshot, response_transcript, token_usage
+from app.services.lio_memory import LioMemory
 from app.services.scene_context import freeze_scene, image_input, snapshot_images
 from app.services.sessions import require_session
 
@@ -90,6 +91,7 @@ class RealtimeService:
         self.runtime = runtime
         self.settings = runtime.settings
         self.provider = provider or OpenAIRealtimeProvider(self.settings)
+        self.memory = LioMemory()
         self.sockets = {}
         self.io_locks = defaultdict(asyncio.Lock)
         self.tasks = {}
@@ -165,6 +167,7 @@ class RealtimeService:
                 )
             )
             result = call_read(row)
+        self.memory.open(session_id)
         self.spawn(("open", row.id), self._open(row.id, data.sdp_offer))
         return result, False
 
@@ -289,17 +292,23 @@ class RealtimeService:
             await record_admission(db, row)
             result = question_read(row)
         if context:
-            self.spawn(("generate", row.id), self._generate(row.id))
+            history = self.memory.recall(session_id, context, received_at)
+            self.spawn(("generate", row.id), self._generate(row.id, history))
         return result, False
 
-    async def _generate(self, question_id):
+    async def _generate(self, question_id, history):
         call_id = None
         try:
             async with self.runtime.db.sessions() as db:
                 row = await db.get(AudioQuestion, question_id)
                 call_id = row.call_id
-                images = await snapshot_images(db, row.session_id, row.context)
-            images = await asyncio.to_thread(lambda: [image_input(image) for image in images])
+                live_ids = [frame["frame_id"] for frame in row.context["frames"]]
+                images = await snapshot_images(
+                    db, row.session_id, [*live_ids, *(ref.frame_id for ref in history.references)]
+                )
+            encoded = await asyncio.to_thread(
+                lambda: {fid: image_input(data) for fid, data in images.items()}
+            )
             async with self.io_locks[call_id]:
                 async with self.runtime.write_lock, self.runtime.db.sessions() as db, db.begin():
                     row = await db.get(AudioQuestion, question_id)
@@ -322,7 +331,15 @@ class RealtimeService:
                     await set_generation(db, row, "generating", utcnow())
                     row.generation = {**row.generation, "submitted_at": row.updated_at.isoformat()}
                 # Persist generating before sending. No automatic replay after an uncertain send.
-                await self.provider.generate(self.sockets[call_id], row, images)
+                self.memory.sent(
+                    row, tuple(ref for ref in history.references if ref.frame_id in encoded)
+                )
+                await self.provider.generate(
+                    self.sockets[call_id],
+                    row,
+                    [encoded[fid] for fid in live_ids],
+                    history.model_input(encoded),
+                )
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -378,6 +395,8 @@ class RealtimeService:
             else:
                 row.media_status = "playing"
             call_id = row.call_id
+        if data.state == "finished":
+            self.memory.remember(row)
         if close:
             await self.close_call(session_id, call_id)
         return snapshot
@@ -561,6 +580,7 @@ class RealtimeService:
         self.spawn(("close", call_id), self._finish_close(call_id))
 
     async def close_session(self, session_id):
+        self.memory.forget(session_id)
         async with self.runtime.db.sessions() as db:
             call = await RealtimeRepository(db).current_call(session_id)
         if call:
@@ -578,6 +598,7 @@ class RealtimeService:
         while True:
             await asyncio.sleep(1)
             now = utcnow()
+            self.memory.expire(now)
             async with self.runtime.db.sessions() as db:
                 calls = list(
                     await db.scalars(select(RealtimeCall).where(RealtimeCall.closed_at.is_(None)))

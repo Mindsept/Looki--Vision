@@ -13,6 +13,7 @@ flowchart TD
     M["iPhone : STT local"] -->|"Question HTTPS"| C["MobileController"]
     C --> S["RealtimeService : admission et cycle média"]
     DB[("PostgreSQL : captures et demandes")] -->|"Snapshot de 1 à 3 captures"| S
+    S <-->|"Choix, échanges et références visuelles"| RAM[("Mémoire de session · 5 min")]
     S --> P["OpenAIRealtimeProvider"]
     P <-->|"WSS sideband du même appel"| O["gpt-realtime-2.1"]
     O -->|"Audio WebRTC direct"| M
@@ -20,11 +21,15 @@ flowchart TD
     V["Vision et règles déterministes"] -->|"Alertes WSS prioritaires"| M
 ```
 
-Le contrôleur valide les schémas HTTP, le service gère admission, idempotence, scène et média, le repository accède à SQL et le provider isole le protocole OpenAI. `app/providers/lio_prompt.py` porte les instructions versionnées `lio.scene.v1.1`. `app/services/generation_metrics.py` ne conserve que les compteurs et attributs autorisés, sans événements fournisseur bruts.
+Le contrôleur valide les schémas HTTP, le service gère admission, idempotence, scène et média, le repository accède à SQL et le provider isole le protocole OpenAI. `app/providers/lio_prompt.py` porte les instructions versionnées `lio.scene.v1.2`. `app/services/generation_metrics.py` ne conserve que les compteurs et attributs autorisés, sans événements fournisseur bruts.
 
 Trois images analysées au maximum sont sélectionnées avant la question, associées à leurs propres observations. Le modèle reçoit les JPEG réencodés à 768 px maximum, qualité 85, et le JSON. Une ou deux images donnent un contexte partiel ; zéro ou une scène périmée avant l'envoi donnent `unavailable`, sans génération. Le cache de scène n'est pas une politique de suppression des anciennes images.
 
-`conversation: none` isole chaque demande. Aucun micro, outil, graphe de navigation ou mémoire d'ancienne scène n'est envoyé. Le contexte centres reste sur la session et son injection dans Lio constitue un lot ultérieur. Une connexion seule, une capture ou une alerte ne déclenche jamais de réponse générative.
+Le backend compose explicitement chaque demande OpenAI avec `conversation: none`. Dès la préparation de l’appel, il garde en RAM des identifiants de captures analysées, espacées d’au moins deux secondes. Jusqu’à trois vues réparties sur les quinze secondes précédant une question aident à comparer des objets montrés successivement. Préparer l’audio avant de présenter les objets.
+
+La mémoire de chaque session couvre les six derniers échanges dont la lecture a été confirmée par `playback.state=finished`, pendant cinq minutes. Elle associe la question, la transcription disponible et les références visuelles présentées. Une nouvelle question peut envoyer jusqu’à six JPEG historiques, datés et étiquetés, en complément des trois captures actuelles. Les JPEG sont relus dans les captures existantes de la même session. Le backend garde en mémoire au plus 32 sessions avec éviction de la moins récemment sollicitée. Une reconnexion WebRTC à la même session conserve ses repères. La clôture de session ou le redémarrage du processus les efface.
+
+Pour tester les confirmations, montrer trois pulls, en choisir un, terminer la lecture de la réponse, puis déplacer les pulls. Montrer le bon pull et ensuite un autre en demandant « C’est bien celui que j’ai choisi ? ». Vérifier l’accord ou la correction et le détail visible cité. Les anciennes vues servent à reconnaître le choix. La position et la proximité actuelles requièrent une capture fraîche. Les alertes continuent de provenir du pipeline Vision.
 
 ## Configuration privée du backend
 
@@ -36,7 +41,7 @@ Copier `.env.example` vers `.env` seulement si ce dernier n'existe pas. La clé 
 | `LOOKI_OPENAI_API_KEY` | vide | Clé du projet OpenAI, uniquement serveur |
 | `LOOKI_REALTIME_MODEL` | `gpt-realtime-2.1` | Modèle utilisé pour les nouveaux appels |
 | `LOOKI_REALTIME_VOICE` | `marin` | Voix fixe pendant un appel |
-| `LOOKI_REALTIME_REASONING_EFFORT` | `low` | `minimal`, `low`, `medium`, `high` ou `xhigh` |
+| `LOOKI_REALTIME_REASONING_EFFORT` | `high` | `minimal`, `low`, `medium`, `high` ou `xhigh` |
 | `LOOKI_REALTIME_MAX_OUTPUT_TOKENS` | `1024` | Budget de réponse, borné entre 64 et 4096 ; à mesurer avec l'audio |
 | `LOOKI_REALTIME_QUESTION_INTERVAL_SECONDS` | `2` | Espacement des nouvelles demandes d'une session ; 0 désactive ce contrôle |
 | `LOOKI_REALTIME_CONNECT_TIMEOUT_SECONDS` | `20` | Ouverture et fermeture fournisseur |
@@ -131,7 +136,7 @@ Le prompt exige des réponses de une à trois phrases, sans identité de personn
 | Scénario | Question / attendu à annoter après écoute |
 | --- | --- |
 | Scène urbaine lisible | Décrire les principaux éléments et leur position sans ajouter d'objet |
-| Une ou deux captures | Signaler le contexte partiel, sans prétendre disposer d'un historique complet |
+| Une ou deux captures | Confirmer un objet clairement identifiable, préciser le détail manquant si la vue est ambiguë |
 | Profondeur absente | À « à combien de mètres ? », expliciter l'incertitude et ne pas fabriquer de valeur |
 | Risque visuel et mètres éloignés | Maintenir la proximité possible et signaler la contradiction |
 | Enseigne lisible puis floue | Lire seulement ce qui est lisible ; aucune complétion inventée |

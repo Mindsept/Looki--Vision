@@ -65,7 +65,7 @@ Le contrat mobile v1.3 et le contrat Pi JPEG v1.2 sont synchronisés avec le dé
 - [Alertes WSS, expiration et catalogue des clips](contracts/alerts.md).
 - [Architecture, classes et nouvelles tables](docs/15-mobile-realtime-et-pi.md).
 
-La vision réelle reste le profil par défaut. **Realtime est désactivé tant que vous n’avez pas configuré une clé serveur** : ajouter `LOOKI_REALTIME_ENABLED=true` et `LOOKI_OPENAI_API_KEY` dans le `.env` privé, puis recréer le backend. Modèle `gpt-realtime-2.1`, voix `marin`, effort `low`, budget de 1024 tokens. Ne jamais distribuer cette clé aux appareils. Aucun faux audio ne remplace une clé absente : la création d’appel retourne `503`, la vision continue.
+La vision réelle reste le profil par défaut. **Realtime est désactivé tant que vous n’avez pas configuré une clé serveur** : ajouter `LOOKI_REALTIME_ENABLED=true` et `LOOKI_OPENAI_API_KEY` dans le `.env` privé, puis recréer le backend. Modèle `gpt-realtime-2.1`, voix `marin`, effort `high`, budget de 1024 tokens. Lio garde en RAM les six derniers échanges entendus pendant cinq minutes pour reconnaître un objet montré précédemment. Ne jamais distribuer cette clé aux appareils. Aucun faux audio ne remplace une clé absente : la création d’appel retourne `503`, la vision continue.
 
 L’opérateur crée la session et appelle `/access-tokens` pour transmettre un jeton propre à chaque appareil. Le Pi utilise `scripts/pi_upload.py` pour un premier JPEG, comme le front `/live/`. La bibliothèque WebRTC iOS, les clips et le test audio physique restent à intégrer côté mobile. La suite de tests utilise un transport contrôlé ; le banc opt-in permet une connexion OpenAI réelle et facturable. Voir la [configuration et la recette Lio](docs/16-lio-openai.md).
 
@@ -84,7 +84,7 @@ Ouvrir [le banc Lio](http://127.0.0.1:8000/live/?assistant=1), préparer une ses
 
 Le [benchmark p95](docs/18-benchmark-llm-p95.md) compare de vrais appels à `gpt-realtime-2.1` et `gpt-6-luna`, avec **1, 3 ou 5 images**, aux qualités **JPEG 45/65/85**. Le protocole prévoit 100 demandes par combinaison et publie les mesures expurgées, les tailles des entrées, les tokens et les graphiques. Les instructions de reproduction utilisent la clé du `.env` privé.
 
-Le comparatif mesure le premier texte et la fin de réponse. La production conserve Realtime à sortie audio et trois images maximum ; ce benchmark ne mesure pas le premier son entendu sur iPhone.
+Le comparatif mesure le premier texte et la fin de réponse. La production utilise Realtime à sortie audio, jusqu’à trois vues actuelles et jusqu’à six références visuelles passées ; ce benchmark ne mesure pas le premier son entendu sur iPhone.
 
 Campagne du 19 novembre : **1 799 réponses complètes sur 1 800 tentatives**, avec un incident WSS conservé après environ une heure. À **3 images / JPEG 85**, p95 du premier texte : **1,663 s pour Realtime**, **2,980 s pour Luna**. Ces chiffres portent sur des scènes répétées avec cache actif. Le rapport contient les neuf profils, les limites et les commandes de vérification sans appel payant.
 

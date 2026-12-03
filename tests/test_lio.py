@@ -30,7 +30,7 @@ def test_configuration_is_session_scoped_and_never_calls_provider(setup):
     assert data["model"] == "gpt-realtime-2.1"
     assert data["input_mode"] == "local_stt_text"
     assert data["configuration_status"] == "configured"
-    assert data["prompt_version"] == "lio.scene.v1.1"
+    assert data["prompt_version"] == "lio.scene.v1.2"
     assert not provider.offers and not provider.generated
     assert "test-only-not-a-real-key" not in result.text
     other = create_session(client)

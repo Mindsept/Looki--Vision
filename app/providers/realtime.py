@@ -81,9 +81,12 @@ class OpenAIRealtimeProvider:
             await socket.close()
             raise
 
-    async def generate(self, socket, question, images):
+    async def generate(self, socket, question, images, history=()):
         context = question.context
-        content = [{"type": "input_text", "text": json.dumps(context, ensure_ascii=False)}]
+        content = [
+            *history,
+            {"type": "input_text", "text": json.dumps(context, ensure_ascii=False)},
+        ]
         for frame, image in zip(context["frames"], images, strict=True):
             content.extend([{"type": "input_text", "text": frame["image_ref"]}, image])
         await socket.send(

@@ -146,16 +146,16 @@ def image_input(data, *, max_side=768, jpeg_quality=85):
     }
 
 
-async def snapshot_images(db, session_id, context):
+async def snapshot_images(db, session_id, frame_ids):
     from uuid import UUID
 
-    ids = [UUID(f["frame_id"]) for f in context["frames"]]
     rows = list(
         await db.scalars(
             select(Frame)
-            .where(Frame.session_id == session_id, Frame.frame_id.in_(ids))
+            .where(
+                Frame.session_id == session_id, Frame.frame_id.in_([UUID(fid) for fid in frame_ids])
+            )
             .options(undefer(Frame.image))
         )
     )
-    by_id = {row.frame_id: row.image for row in rows}
-    return [by_id[fid] for fid in ids]
+    return {str(row.frame_id): row.image for row in rows}

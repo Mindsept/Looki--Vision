@@ -37,7 +37,7 @@ async def test_real_adapter_signaling_and_hangup_use_expected_provider_contract(
     assert b'"turn_detection": null' in request.content
     assert b'"output_modalities": ["audio"]' in request.content
     assert b'"model": "gpt-realtime-2.1"' in request.content
-    assert b'"reasoning": {"effort": "low"}' in request.content
+    assert b'"reasoning": {"effort": "high"}' in request.content
     assert b'"max_output_tokens": 1024' in request.content
     assert b'"tool_choice": "none"' in request.content
     await provider.hangup(call_id)
@@ -68,14 +68,16 @@ async def test_real_adapter_attaches_same_call_and_waits_for_configuration_ack(m
         context={"frames": [{"image_ref": "image-1"}], "question": "Que vois-tu ?"},
     )
     image = {"type": "input_image", "image_url": "data:image/jpeg;base64,test"}
-    await provider.generate(socket, q, [image])
+    history = [{"type": "input_text", "text": '{"past_dialogue": []}'}]
+    await provider.generate(socket, q, [image], history)
     event = socket.sent[-1]
     assert event["type"] == "response.create"
     assert event["response"]["conversation"] == "none"
     assert event["response"]["metadata"]["request_id"] == str(q.request_id)
-    assert event["response"]["metadata"]["prompt_version"] == "lio.scene.v1.1"
-    assert "Vue partielle" in event["response"]["instructions"]
-    assert event["response"]["reasoning"] == {"effort": "low"}
+    assert event["response"]["metadata"]["prompt_version"] == "lio.scene.v1.2"
+    assert "une seule vue nette peut suffire" in event["response"]["instructions"]
+    assert event["response"]["reasoning"] == {"effort": "high"}
+    assert event["response"]["input"][0]["content"][:1] == history
     assert event["response"]["input"][0]["content"][-1] == image
     await provider.interrupt(socket, "resp_test")
     assert [e["type"] for e in socket.sent[-2:]] == ["response.cancel", "output_audio_buffer.clear"]

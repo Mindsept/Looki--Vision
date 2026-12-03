@@ -17,6 +17,7 @@ from test_api import client_factory as client_factory  # noqa: F401
 
 from app.core.auth import issue_session_token
 from app.models import AudioQuestion
+from app.services.lio_memory import Recall
 
 SDP = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=recvonly\r\n"
 
@@ -59,13 +60,14 @@ class FakeProvider:
     async def attach(self, call_id):
         return FakeSocket()
 
-    async def generate(self, socket, question, images):
+    async def generate(self, socket, question, images, history):
         response_id = f"resp_{question.request_id}"
         self.generated.append(
             {
                 "request_id": str(question.request_id),
                 "context": copy.deepcopy(question.context),
                 "images": images,
+                "history": history,
                 "response_id": response_id,
                 "socket": socket,
             }
@@ -485,7 +487,7 @@ def test_expired_scene_before_dispatch_does_not_call_model(setup, monkeypatch):
             ).isoformat()
             row.context = ctx
             question_id = row.id
-        await runtime.realtime._generate(question_id)
+        await runtime.realtime._generate(question_id, Recall((), ()))
 
     client.portal.call(expire_and_dispatch)
     assert getq(client, sid, q)["status"] == "unavailable"

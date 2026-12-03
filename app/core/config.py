@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     realtime_voice: Literal[
         "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar"
     ] = "marin"
-    realtime_reasoning_effort: Literal["minimal", "low", "medium", "high", "xhigh"] = "low"
+    realtime_reasoning_effort: Literal["minimal", "low", "medium", "high", "xhigh"] = "high"
     realtime_max_output_tokens: int = Field(default=1024, ge=64, le=4096)
     realtime_question_interval_seconds: float = Field(default=2.0, ge=0, le=60)
     realtime_connect_timeout_seconds: float = Field(default=20, ge=1, le=120)

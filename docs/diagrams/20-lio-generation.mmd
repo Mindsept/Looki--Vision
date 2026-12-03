@@ -2,6 +2,7 @@ flowchart TD
     M["iPhone : STT local"] -->|"Question HTTPS"| C["MobileController"]
     C --> S["RealtimeService : admission et cycle média"]
     DB[("PostgreSQL : captures et demandes")] -->|"Snapshot de 1 à 3 captures"| S
+    S <-->|"Choix, échanges et références visuelles"| RAM[("Mémoire de session · 5 min")]
     S --> P["OpenAIRealtimeProvider"]
     P <-->|"WSS sideband du même appel"| O["gpt-realtime-2.1"]
     O -->|"Audio WebRTC direct"| M
